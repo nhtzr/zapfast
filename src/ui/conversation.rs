@@ -4077,7 +4077,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                             );
                                         });
                                     }
-                                    if pick.drag_started() {
+                                    if pick.drag_started_by(egui::PointerButton::Primary) {
                                         actions.push(Action::SweepMessages {
                                             anchor: message.id.clone(),
                                             to: message.id.clone(),
@@ -5209,7 +5209,7 @@ fn bubble(
         if strip.clicked() {
             actions.push(Action::FocusComposer);
         }
-        if strip.drag_started() {
+        if strip.drag_started_by(egui::PointerButton::Primary) {
             actions.push(Action::SweepMessages {
                 anchor: message.id.clone(),
                 to: message.id.clone(),
@@ -11633,7 +11633,7 @@ pub(crate) fn video_controls(
         .map(|pointer| ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0));
     // Seeking restarts the decoder, so a drag seeks once, where it ends.
     let fraction = match pointed {
-        Some(fraction) if response.dragged() => fraction,
+        Some(fraction) if response.dragged_by(egui::PointerButton::Primary) => fraction,
         _ => status.fraction(),
     };
     let line = Rect::from_center_size(track.center(), vec2(track.width(), 3.0));
@@ -11646,7 +11646,7 @@ pub(crate) fn video_controls(
         controls.accent,
     );
     ui.painter().circle_filled(played, 5.0, controls.accent);
-    if (response.clicked() || response.drag_stopped())
+    if (response.clicked_by(egui::PointerButton::Primary) || response.drag_stopped_by(egui::PointerButton::Primary))
         && let Some(fraction) = pointed
     {
         actions.push(Action::SeekVideo {
