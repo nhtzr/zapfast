@@ -351,7 +351,7 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             }
         } else if app.chat_search_visible() {
             actions.push(Action::CloseChatSearch);
-        } else if app.open_chat.is_some() {
+        } else if let Some(chat) = app.open_chat.as_ref() && !super::conversation::cancel_autoscroll(ctx, &chat) {
             actions.push(Action::CloseChat);
         } else if app.locked_folder {
             actions.push(Action::CloseLockedFolder);

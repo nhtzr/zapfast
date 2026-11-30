@@ -3489,6 +3489,11 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                 .hover_pos()
                 .is_some_and(|pos| list.contains(pos))
     });
+    let autoscroll_id = autoscroll_id(&chat.id);
+    let was_autoscrolling = ui
+        .ctx()
+        .data(|data| data.get_temp::<egui::Pos2>(autoscroll_id))
+        .is_some();
     // The reaction bar holds the view still.
     let carried = if view.reaction.is_some() {
         0.0
@@ -3527,7 +3532,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     let output = scroll
         .id_salt(("messages", &chat.id))
         .auto_shrink([false, false])
-        .stick_to_bottom(view.reaction.is_none() && !(text_selection.is_some() && drag_frame))
+        .stick_to_bottom(view.reaction.is_none() && !was_autoscrolling && !(text_selection.is_some() && drag_frame))
         .scroll_source(if view.reaction.is_some() {
             egui::scroll_area::ScrollSource::NONE
         } else {
@@ -3586,6 +3591,17 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                     ui.ctx().request_repaint();
                 }
             }
+            if middle_click_autoscroll(
+                ui,
+                &palette,
+                autoscroll_id,
+                viewport,
+                view.reaction.is_some() || view.selecting,
+            ) {
+                key_scroll = None;
+                edge_scrolled_up = true;
+            }
+
             // A chat shorter than the view sits at its bottom, next to the
             // composer, as on WhatsApp: the space above it is what the
             // messages left free last frame.
@@ -15078,4 +15094,117 @@ fn view_once_button(app: &App, ui: &mut egui::Ui) -> egui::Response {
             app.locale,
             "The recipient can open this photo only once, on their phone.",
         ))
+}
+
+/// Applies browser-style middle-click autoscroll inside the message viewport
+/// and paints the anchor indicator. Returns `true` when autoscroll is active.
+fn middle_click_autoscroll(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    id: egui::Id,
+    viewport: Rect,
+    blocked: bool,
+) -> bool {
+    let mut origin = ui.ctx().data(|data| data.get_temp::<egui::Pos2>(id));
+    if blocked {
+        origin = None;
+    }
+
+    let pointer_pos = ui.ctx().pointer_latest_pos();
+    let middle_clicked = ui.input(|input| input.pointer.button_clicked(egui::PointerButton::Middle));
+    let cancel_pressed = ui.input(|input| {
+        input.pointer.button_clicked(egui::PointerButton::Primary)
+            || input.pointer.button_clicked(egui::PointerButton::Secondary)
+    });
+
+    if origin.is_some() {
+        let escape_pressed = take_plain_key(ui, Key::Escape);
+        if middle_clicked || cancel_pressed || escape_pressed {
+            origin = None;
+        }
+    } else if !blocked
+        && middle_clicked
+        && pointer_pos.is_some_and(|pos| {
+        viewport.contains(pos)
+            && ui
+            .ctx()
+            .layer_id_at(pos)
+            .is_none_or(|layer| layer == ui.layer_id())
+    })
+    {
+        origin = pointer_pos;
+    }
+
+    if let Some(anchor) = origin {
+        if let Some(pos) = pointer_pos {
+            let dy = pos.y - anchor.y;
+            let deadzone = 8.0;
+            if dy.abs() > deadzone {
+                let active_dy = dy.signum() * (dy.abs() - deadzone);
+                let dt = ui.input(|input| input.unstable_dt).min(0.1);
+                let speed = 8.0;
+                ui.scroll_with_delta_animation(
+                    vec2(0.0, -active_dy * speed * dt),
+                    egui::style::ScrollAnimation::none(),
+                );
+            }
+        }
+        ui.ctx().request_repaint();
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+
+        // Draw the anchor indicator on an overlay painter above the messages
+        let painter = ui
+            .ctx()
+            .layer_painter(egui::LayerId::new(egui::Order::Foreground, id));
+        let radius = 14.0;
+        painter.circle(
+            anchor,
+            radius,
+            palette.overlay,
+            Stroke::new(1.0, palette.outline),
+        );
+        painter.circle_filled(anchor, 2.5, palette.accent);
+
+        let arrow_font = theme::bold(9.0);
+        painter.text(
+            anchor + vec2(0.0, -8.5),
+            Align2::CENTER_CENTER,
+            "▲",
+            arrow_font.clone(),
+            palette.secondary,
+        );
+        painter.text(
+            anchor + vec2(0.0, 8.5),
+            Align2::CENTER_CENTER,
+            "▼",
+            arrow_font,
+            palette.secondary,
+        );
+    }
+
+    ui.ctx().data_mut(|data| match origin {
+        Some(pos) => { data.insert_temp(id, pos); },
+        None => {
+            data.remove::<egui::Pos2>(id);
+        }
+    });
+
+    origin.is_some()
+}
+
+/// Where the open chat's middle-click autoscroll anchor is stored.
+fn autoscroll_id(chat: &str) -> egui::Id {
+    egui::Id::unique(("middle-click-autoscroll", chat))
+}
+
+/// Cancels an active middle-click autoscroll in `chat`, returning `true` if one was active.
+pub(crate) fn cancel_autoscroll(ctx: &egui::Context, chat_id: &str) -> bool {
+    let id = autoscroll_id(chat_id);
+    ctx.data_mut(|data| {
+        let was_active = data.get_temp::<egui::Pos2>(id).is_some();
+        if was_active {
+            data.remove::<egui::Pos2>(id);
+        }
+        was_active
+    })
 }
