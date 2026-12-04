@@ -559,6 +559,10 @@ pub struct Settings {
     pub window_y: Option<f32>,
     /// Whether the window was maximized when it last closed.
     pub window_maximized: bool,
+    /// Linux: middle-click a list to autoscroll it. Off by default, because
+    /// Linux desktops usually paste the primary selection on middle click.
+    /// Windows always autoscrolls and macOS never does.
+    pub middle_click_autoscroll: bool,
 }
 
 impl Default for Settings {
@@ -616,6 +620,7 @@ impl Default for Settings {
             window_x: None,
             window_y: None,
             window_maximized: false,
+            middle_click_autoscroll: false,
         }
     }
 }
@@ -1542,4 +1547,17 @@ mod giphy_tests {
             assert_eq!(limit.applies(true), group, "{limit:?} for groups");
         }
     }
+}
+
+#[test]
+fn middle_click_autoscroll_is_opt_in_and_round_trips() {
+    let settings: Settings = serde_json::from_str("{}").unwrap();
+    assert!(!settings.middle_click_autoscroll);
+    let settings = Settings {
+        middle_click_autoscroll: true,
+        ..Settings::default()
+    };
+    let json = serde_json::to_string(&settings).unwrap();
+    let restored: Settings = serde_json::from_str(&json).unwrap();
+    assert!(restored.middle_click_autoscroll);
 }

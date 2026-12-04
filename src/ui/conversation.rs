@@ -3524,7 +3524,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     } else {
         scroll
     };
-    let output = scroll
+    let scroll = scroll
         .id_salt(("messages", &chat.id))
         .auto_shrink([false, false])
         .stick_to_bottom(view.reaction.is_none() && !(text_selection.is_some() && drag_frame))
@@ -3533,8 +3533,8 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         } else {
             Default::default()
         })
-        .animated(false)
-        .show(ui, |ui| {
+        .animated(false);
+    let output = crate::autoscroll::show(ui, scroll, egui::Vec2b::new(false, true), |ui| {
             // Scroll while selecting near an edge. `scroll_with_delta` also
             // releases stick-to-bottom; setting the offset directly does not.
             let viewport = ui.clip_rect();
@@ -3560,6 +3560,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                 ui.scope_id().with(("message-background", &chat.id)),
                 Sense::click(),
             );
+            crate::autoscroll::row(ui, &background);
             // Only a drag that has moved past a click, such as selecting
             // text, scrolls; a click near an edge does not.
             let held_inside = ui.input(|input| {

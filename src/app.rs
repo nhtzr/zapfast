@@ -755,6 +755,7 @@ pub struct App {
     /// The wheel step, and on Linux the touchpad's scale, glide and axis
     /// lock.
     pub(crate) scrolling: fastframe_scroll::Scrolling,
+    pub(crate) autoscroll: crate::autoscroll::Autoscroll,
     /// Keeps a scroll gesture with the pane it began over.
     pub scroll_route: ScrollRoute,
 
@@ -1840,6 +1841,7 @@ impl App {
             announcer: Default::default(),
             announced_offline: false,
             announced_connecting: false,
+            autoscroll: crate::autoscroll::Autoscroll::default(),
         };
         // A hand-edited speed snaps to a supported one, so a speed control
         // always shows the speed that plays.
@@ -11692,6 +11694,14 @@ impl App {
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = None;
         self.apply_theme(ctx);
+        let autoscroll_on = crate::autoscroll::enabled(self.settings.middle_click_autoscroll);
+        self.autoscroll.begin(ctx, autoscroll_on);
+        if self.autoscroll.active() {
+            self.scrolling.stop();
+            ctx.input_mut(|input| input.smooth_scroll_delta = egui::Vec2::ZERO);
+        } else {
+            self.scrolling.apply(ctx);
+        }
         let user_input = ctx.input(|input| input.events.iter().any(is_user_input));
         if user_input {
             self.app_lock.note_input();
@@ -11749,6 +11759,14 @@ impl App {
         }
         crate::ui::show(self, ui);
         self.apply_actions(ctx);
+        let autoscroll = self.autoscroll.finish(
+            ui,
+            ctx,
+            crate::autoscroll::enabled(self.settings.middle_click_autoscroll),
+        );
+        if autoscroll.scrolling {
+            self.scrolling.stop();
+        }
         // After the view and its actions, so a change this frame starts the
         // pause from now. Nobody types behind the lock screen.
         if !locked && let Some(wait) = self.watch_link_preview(ctx.input(|input| input.time)) {
