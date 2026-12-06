@@ -149,8 +149,9 @@ impl Autoscroll {
             if owner.max.y <= 0.0 {
                 velocity.y = 0.0;
             }
-            let offset = (active.offset + velocity * dt).clamp(Vec2::ZERO, owner.max);
-            ui.scroll_with_delta_animation(offset, egui::style::ScrollAnimation::none());
+            let delta = velocity * dt;
+            let offset = (active.offset + delta).clamp(Vec2::ZERO, owner.max);
+            ui.scroll_with_delta_animation(delta, egui::style::ScrollAnimation::none());
             match owner.kind {
                 Kind::Ordinary => owner.state.store(ctx, owner.id),
             }
@@ -367,7 +368,6 @@ pub fn show<R>(
         data.get_temp_mut_or_default::<Observations>(Id::unique(FRAME_ID))
             .enabled
     });
-    let layer = ui.layer_id();
     let clip = ui.clip_rect();
     let output = area.show(ui, contents);
     if enabled {
@@ -375,7 +375,7 @@ pub fn show<R>(
         let observation = Area {
             kind: Kind::Ordinary,
             id: output.id,
-            layer,
+            layer: ui.layer_id(),
             rect: output.inner_rect.intersect(clip),
             max,
             input: Input::read(ui.ctx()),
