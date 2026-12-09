@@ -120,6 +120,13 @@ impl Autoscroll {
                 self.active = None;
                 return Outcome::owned();
             };
+            log::debug!(
+                "autoscroll finish(): owner is {:?}, frame.rows(response.id)={:#?}, frame.root.viewport={:#?}",
+                owner.id,
+                frame.rows,
+                frame.root.viewport
+            );
+
             if let Some(pointer) = owner.input.pointer {
                 active.velocity = scroll_velocity(pointer - active.anchor);
             }
@@ -179,6 +186,10 @@ impl Autoscroll {
         if claimed(ctx, &frame, layer, position) {
             return Outcome::default();
         }
+        log::debug!(
+            "autoscroll was unclaimed",
+        );
+
         // Nested areas finish first. A shelf owns its gesture if it can
         // scroll; otherwise its enclosing page may own the same press.
         let Some(owner) = frame.areas.iter().find(|area| {
@@ -295,14 +306,22 @@ fn claimed(ctx: &Context, frame: &Observations, layer: LayerId, position: Pos2) 
     hits.into_iter()
         .filter_map(|id| ctx.read_response(id))
         .any(|hit| {
-            hit.enabled()
+            let claims = hit.enabled()
                 && hit.layer_id == layer
                 && hit.interact_rect.contains(position)
                 && (egui::text_edit::TextEditState::load(ctx, hit.id).is_some()
                 || (hit.sense.senses_drag()
                 && !frame.rows.contains(&hit.id)
                 // A touch screen lets the area itself drag to scroll.
-                && !frame.areas.iter().any(|area| hit.id == area.id.with("area"))))
+                && !frame.areas.iter().any(|area| hit.id == area.id.with("area"))));
+            if claims {
+                log::debug!(
+                    "autoscroll claimed by {:?}, sense={:?}",
+                    hit.id,
+                    hit.sense
+                );
+            }
+            claims
         })
 }
 
